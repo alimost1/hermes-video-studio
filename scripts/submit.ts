@@ -14,7 +14,15 @@ const response = await fetch(
     body: JSON.stringify({
       url,
       brand: process.env.VIDEO_BRAND || "My Studio",
-      language: process.env.VIDEO_LANGUAGE || "darija",
+      ...(process.env.VIDEO_STYLE === "documentary" && {
+        style: "documentary",
+        ...(process.env.VIDEO_SOURCE_IMAGES === "true" && {
+          useSourceImages: true,
+        }),
+      }),
+      language:
+        process.env.VIDEO_LANGUAGE ||
+        (process.env.VIDEO_STYLE === "documentary" ? "ar" : "darija"),
       duration: 60,
       autoRender: true,
     }),

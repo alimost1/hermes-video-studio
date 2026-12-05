@@ -1,4 +1,5 @@
 import React from "react";
+import { DocumentaryFilm } from "./Documentary";
 import {
   AbsoluteFill,
   Audio,
@@ -240,6 +241,13 @@ function SceneView({
   );
 }
 export function Film(props: VideoProps) {
+  return props.style === "documentary" ? (
+    <DocumentaryFilm {...props} />
+  ) : (
+    <EditorialFilm {...props} />
+  );
+}
+function EditorialFilm(props: VideoProps) {
   const frame = useCurrentFrame(),
     { durationInFrames } = useVideoConfig();
   let offset = 0;

@@ -1,3 +1,4 @@
+import { sampleBoard, documentarySource } from "../shared/documentary-sample";
 import { Worker } from "bullmq";
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -70,18 +71,22 @@ async function processProject(id: string, action: string) {
     if (action === "generate") {
       if (p.input.demo) {
         p.source = {
-          url: p.input.url,
+          url:
+            p.input.style === "documentary" ? documentarySource : p.input.url,
           title: "Sample animation",
           description: "Offline demonstration. No AI voice.",
           text: "",
           images: [],
         };
-        p.storyboard = {
-          title: "Your first story in motion",
-          scenes: sampleVideo.scenes.map(
-            ({ durationFrames, words, ...s }) => s,
-          ),
-        };
+        p.storyboard =
+          p.input.style === "documentary"
+            ? sampleBoard
+            : {
+                title: "Your first story in motion",
+                scenes: sampleVideo.scenes.map(
+                  ({ durationFrames, words, ...s }) => s,
+                ),
+              };
         p.warnings = [
           "Sample project: no website was fetched and no voice was generated.",
         ];
@@ -162,6 +167,7 @@ async function processProject(id: string, action: string) {
       );
     }
     p.video = {
+      style: p.input.style,
       brand: p.input.brand,
       accent: p.input.accent,
       language: p.input.language,

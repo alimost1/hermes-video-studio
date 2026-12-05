@@ -54,7 +54,7 @@ studio.your-domain.com {
 }
 ```
 
-For a local smoke test use an SSH tunnel, `ssh -L 3000:127.0.0.1:3000 your-vps`, and temporarily use `APP_ORIGIN=http://localhost:3000`. Open that address and sign in with `STUDIO_TOKEN`. Click **Try a sample render**. This creates a silent sample and does not call the paid providers.
+For a local smoke test use an SSH tunnel, `ssh -L 3000:127.0.0.1:3000 your-vps`, and temporarily use `APP_ORIGIN=http://localhost:3000`. Open that address and sign in with `STUDIO_TOKEN`. Click **Try a sample render**. This creates an offline sample and does not call the paid providers.
 
 Docker persists records and queue data in `redis-data`, and media/audio cache in `video-data`. Back up both volumes together. Do not run `docker compose down -v` unless you intend to erase those volumes.
 
@@ -139,7 +139,7 @@ The sample render writes `out/smoke.mp4` and `out/smoke.png`. The GitHub Actions
 - Progress before rendering indicates pipeline stages; rendering progress comes from Remotion. Connection badges indicate configuration presence, not a successful provider credential test.
 - Original website images may be copyrighted. Use pages and media you are permitted to repurpose.
 - Failed downloads produce a visible warning and a text-only scene. No replacement images or property facts are invented by application code; review AI scripts for factual accuracy.
-- Authentication is for one trusted owner. This release has no teams, public signup, billing, social posting, background music, or asset upload.
+- Authentication is for one trusted owner. This release has no teams, public signup, billing, social posting, or asset upload.
 - Source JSON, rendered files, and caches remain until you remove them. Monitor disk space. `npm run cleanup` removes unreferenced old media and old voice-cache entries; current project files and active jobs are preserved. It defaults to 30 days (`RETENTION_DAYS`). Back up first.
 - An interrupted worker can recover through BullMQ's stalled-job handling. If retries are exhausted, the project is marked failed for manual retry.
 - Retained output is not automatically published to any social platform.
@@ -147,3 +147,17 @@ The sample render writes `out/smoke.mp4` and `out/smoke.png`. The GitHub Actions
 ## License
 
 Application code: MIT, see `LICENSE`. Remotion is a separate dependency with its **own license**, not an MIT dependency. Individuals and qualifying small organizations can use it free; other organizations may need a commercial automation license. Check [Remotion's current terms](https://www.remotion.dev/docs/license/pricing). ElevenLabs and the Hermes model/provider have their own usage costs and terms.
+
+## Documentary from a URL
+
+Choose **Trickat documentary** under **Video style**, paste a public article URL, then choose the voice language and target duration. The Studio extracts the page, sends its facts to Hermes, voices the validated storyboard with ElevenLabs and renders the MP4, poster and SRT at 1080 × 1920. Switch off automatic rendering to review the storyboard first. The Arabic offline sample illustrates the Camp David accords.
+
+Documentary scenes include a geographic locator, a timeline, two drawn silent-film inserts with intertitles, captioned photos, date cards, counters and a closing thesis. The source must support the places and chronology. When it doesn't, the director records the reason on the storyboard. Page photos are opt-in. The soundtrack is a quiet original instrumental; to use an owned Gemini score, replace `public/documentary-score.mp3` before building the worker and web app. The locator uses public-domain [Natural Earth land outlines](https://www.naturalearthdata.com/about/terms-of-use/).
+
+For Hermes or Claude automation see [the URL documentary skill](skills/trickat-documentary/SKILL.md). Its client waits for the finished job and downloads the MP4 and SRT. With `STUDIO_URL` and `STUDIO_TOKEN` configured:
+
+```bash
+python3 skills/trickat-documentary/scripts/from_url.py 'https://example.org/article' --language ar --output film.mp4
+```
+
+The existing submission command and watcher accept `VIDEO_STYLE=documentary` and optional `VIDEO_SOURCE_IMAGES=true`. API callers can set `"style": "documentary"` and optionally `"useSourceImages": true` on `POST /api/projects`. Omit both fields for the original explainer.

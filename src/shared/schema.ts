@@ -1,22 +1,58 @@
 import { z } from "zod";
+import { visualSchema, evidenceSchema } from "./documentary";
 export const languageSchema = z.enum(["darija", "ar", "fr", "en"]);
 export const sceneSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/),
   type: z.enum(["hook", "image", "facts", "comparison", "closing"]),
   title: z.string().trim().min(1).max(100),
   narration: z.string().trim().min(1).max(900),
+  visual: visualSchema.optional(),
+  evidence: evidenceSchema.optional(),
   points: z.array(z.string().max(100)).max(3).default([]),
   imageIndex: z.number().int().min(0).max(11).nullable().default(null),
 });
 export const storyboardSchema = z
   .object({
     title: z.string().min(1).max(120),
+    mapOmission: z.string().trim().min(1).max(180).optional(),
+    timelineOmission: z.string().trim().min(1).max(180).optional(),
     scenes: z.array(sceneSchema).min(2).max(12),
   })
   .superRefine((v, ctx) => {
     if (new Set(v.scenes.map((s) => s.id)).size !== v.scenes.length)
       ctx.addIssue({ code: "custom", message: "Scene IDs must be unique" });
   });
+export const documentaryBoardSchema = storyboardSchema.superRefine(
+  (board, ctx) => {
+    const issue = (message: string) =>
+      ctx.addIssue({ code: "custom", message });
+    const kinds = board.scenes.map((s) => s.visual?.kind);
+    if (
+      kinds.includes(undefined) ||
+      kinds[0] !== "cover" ||
+      kinds.at(-1) !== "closing"
+    )
+      issue(
+        "Give each scene a documentary visual, starting on a cover and ending on the thesis.",
+      );
+    if (!board.scenes.at(-1)?.points[0])
+      issue("Supply a closing thesis in points[0].");
+    if (kinds.filter((k) => k === "insert").length < 2)
+      issue("Two separate illustrated inserts and intertitles are required.");
+    if (!kinds.includes("map") && !board.mapOmission)
+      issue("Supply a locator map or explain the lack of source geography.");
+    if (!kinds.includes("timeline") && !board.timelineOmission)
+      issue("Supply a timeline or explain the lack of source chronology.");
+    const stamps = board.scenes.filter((s) => s.evidence?.stamp).length;
+    if (stamps < 1 || stamps > 2) issue("Use one or two stamps.");
+    if (
+      board.scenes.some(
+        (s) => s.imageIndex !== null && s.visual?.kind !== "archive",
+      )
+    )
+      issue("Only a captioned archive scene may reference a source image.");
+  },
+);
 export const createSchema = z.object({
   url: z.string().url().max(2048),
   language: languageSchema.default("darija"),
@@ -26,6 +62,8 @@ export const createSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .default("#e6533c"),
+  style: z.literal("documentary").optional(),
+  useSourceImages: z.literal(true).optional(),
   autoRender: z.boolean().default(true),
   demo: z.boolean().default(false),
 });
@@ -40,6 +78,7 @@ export type VideoScene = Scene & {
   words: Word[];
 };
 export type VideoProps = {
+  style?: CreateInput["style"];
   brand: string;
   accent: string;
   language: string;

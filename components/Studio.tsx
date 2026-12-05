@@ -17,6 +17,7 @@ import {
   Sparkles,
   Layers,
 } from "lucide-react";
+import { documentarySample } from "@/src/shared/documentary-sample";
 import { Film } from "@/src/video/Film";
 import {
   FPS,
@@ -53,6 +54,7 @@ export default function Studio() {
     [error, setError] = useState(""),
     [tab, setTab] = useState<"create" | "library" | "settings">("create"),
     [draft, setDraft] = useState<Storyboard | null>(null),
+    [style, setStyle] = useState("explainer"),
     [dirty, setDirty] = useState(false);
   const project = projects.find((p) => p.id === selected);
   const processing =
@@ -94,6 +96,7 @@ export default function Studio() {
     project?.video ||
     (draft
       ? {
+          style: project!.input.style,
           brand: project!.input.brand,
           accent: project!.input.accent,
           language: project!.input.language,
@@ -103,7 +106,9 @@ export default function Studio() {
             words: [],
           })),
         }
-      : sampleVideo);
+      : style === "documentary"
+        ? documentarySample
+        : sampleVideo);
   const activeCount = projects.filter(
     (p) => !["completed", "failed", "review"].includes(p.status),
   ).length;
@@ -134,7 +139,14 @@ export default function Studio() {
         method: "POST",
         body: JSON.stringify({
           url: demo ? "https://example.com" : f.get("url"),
-          language: demo ? "en" : f.get("language"),
+          language: demo
+            ? style === "documentary"
+              ? "ar"
+              : "en"
+            : f.get("language"),
+          ...(style === "documentary" && { style }),
+          ...(style === "documentary" &&
+            f.has("sourceImages") && { useSourceImages: true }),
           duration: Number(f.get("duration")),
           brand: f.get("brand"),
           accent: f.get("accent"),
@@ -385,6 +397,21 @@ export default function Studio() {
                       </p>
                       <div className="form-grid">
                         <div>
+                          <label htmlFor="style">Video style</label>
+                          <select
+                            id="style"
+                            value={style}
+                            onChange={(e) => setStyle(e.target.value)}
+                          >
+                            <option value="explainer">
+                              Editorial explainer
+                            </option>
+                            <option value="documentary">
+                              Trickat documentary
+                            </option>
+                          </select>
+                        </div>
+                        <div>
                           <label htmlFor="language">Voice language</label>
                           <select
                             id="language"
@@ -432,6 +459,13 @@ export default function Studio() {
                           </div>
                         </div>
                       </div>
+                      {style === "documentary" && (
+                        <label className="check-label">
+                          <input type="checkbox" name="sourceImages" />
+                          Use photos from this page that I have permission to
+                          reuse
+                        </label>
+                      )}
                       <label className="check-label">
                         <input
                           name="autoRender"
@@ -532,6 +566,14 @@ export default function Studio() {
                             rendering. Voice timing is rebuilt from the edited
                             narration.
                           </p>
+                          {draft.mapOmission && (
+                            <p className="note">Map: {draft.mapOmission}</p>
+                          )}
+                          {draft.timelineOmission && (
+                            <p className="note">
+                              Timeline: {draft.timelineOmission}
+                            </p>
+                          )}
                           {draft.scenes.map((scene, i) => (
                             <details key={scene.id}>
                               <summary>
@@ -539,9 +581,55 @@ export default function Studio() {
                                   {String(i + 1).padStart(2, "0")}
                                 </span>
                                 {scene.title}
-                                <span className="scene-type">{scene.type}</span>
+                                <span className="scene-type">
+                                  {scene.visual?.kind || scene.type}
+                                </span>
                               </summary>
                               <div className="scene-fields">
+                                {scene.visual?.kind === "map" && (
+                                  <p>
+                                    {scene.visual.places
+                                      .map((p) => p.name)
+                                      .join(" · ")}
+                                  </p>
+                                )}
+                                {scene.visual?.kind === "timeline" && (
+                                  <p>
+                                    {scene.visual.events
+                                      .map((e) => e.date + " — " + e.label)
+                                      .join(" · ")}
+                                  </p>
+                                )}
+                                {scene.visual?.kind === "insert" && (
+                                  <label>
+                                    Intertitle
+                                    <input
+                                      maxLength={52}
+                                      value={scene.visual.intertitle}
+                                      onChange={(e) =>
+                                        updateScene(i, "visual", {
+                                          ...scene.visual,
+                                          intertitle: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                )}
+                                {scene.visual?.kind === "archive" && (
+                                  <label>
+                                    Photo caption
+                                    <input
+                                      maxLength={52}
+                                      value={scene.visual.tag}
+                                      onChange={(e) =>
+                                        updateScene(i, "visual", {
+                                          ...scene.visual,
+                                          tag: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                )}
                                 <label>
                                   On-screen title
                                   <input
@@ -579,47 +667,54 @@ export default function Studio() {
                                     }
                                   />
                                 </label>
-                                <label>
-                                  Scene layout
-                                  <select
-                                    value={scene.type}
-                                    onChange={(e) =>
-                                      updateScene(i, "type", e.target.value)
-                                    }
-                                  >
-                                    {[
-                                      "hook",
-                                      "image",
-                                      "facts",
-                                      "comparison",
-                                      "closing",
-                                    ].map((type) => (
-                                      <option key={type}>{type}</option>
-                                    ))}
-                                  </select>
-                                </label>
-                                <label>
-                                  Source image
-                                  <select
-                                    value={scene.imageIndex ?? ""}
-                                    onChange={(e) =>
-                                      updateScene(
-                                        i,
-                                        "imageIndex",
-                                        e.target.value === ""
-                                          ? null
-                                          : Number(e.target.value),
-                                      )
-                                    }
-                                  >
-                                    <option value="">Text only</option>
-                                    {project.source?.images.map((_, index) => (
-                                      <option key={index} value={index}>
-                                        Image {index + 1}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
+                                {!scene.visual && (
+                                  <label>
+                                    Scene layout
+                                    <select
+                                      value={scene.type}
+                                      onChange={(e) =>
+                                        updateScene(i, "type", e.target.value)
+                                      }
+                                    >
+                                      {[
+                                        "hook",
+                                        "image",
+                                        "facts",
+                                        "comparison",
+                                        "closing",
+                                      ].map((type) => (
+                                        <option key={type}>{type}</option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                )}
+                                {(!scene.visual ||
+                                  scene.visual.kind === "archive") && (
+                                  <label>
+                                    Source image
+                                    <select
+                                      value={scene.imageIndex ?? ""}
+                                      onChange={(e) =>
+                                        updateScene(
+                                          i,
+                                          "imageIndex",
+                                          e.target.value === ""
+                                            ? null
+                                            : Number(e.target.value),
+                                        )
+                                      }
+                                    >
+                                      <option value="">Text only</option>
+                                      {project.source?.images.map(
+                                        (_, index) => (
+                                          <option key={index} value={index}>
+                                            Image {index + 1}
+                                          </option>
+                                        ),
+                                      )}
+                                    </select>
+                                  </label>
+                                )}
                                 <div className="button-row">
                                   <button
                                     className="secondary"
@@ -776,8 +871,16 @@ export default function Studio() {
                       <span style={{ background: "#20251f" }} />
                     </div>
                     <div>
-                      <b>Editorial motion</b>
-                      <p>Clean type. Bold accents. A story that flows.</p>
+                      <b>
+                        {preview.style
+                          ? "Trickat documentary"
+                          : "Editorial motion"}
+                      </b>
+                      <p>
+                        {preview.style
+                          ? "Illustrated maps, chronology and silent-film inserts."
+                          : "Clean type. Bold accents. A story that flows."}
+                      </p>
                     </div>
                   </div>
                 </aside>

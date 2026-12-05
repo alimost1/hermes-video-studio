@@ -17,6 +17,7 @@ import {
 import {
   createSchema,
   storyboardSchema,
+  documentaryBoardSchema,
   type Project,
 } from "@/src/shared/schema";
 import { validateUrl } from "@/src/server/safe-fetch";
@@ -107,6 +108,7 @@ async function handler(
     }
     if (route[0] === "config" && req.method === "GET")
       return json({
+        styles: ["explainer", "documentary"],
         hermes: !!(process.env.HERMES_BASE_URL && process.env.HERMES_API_KEY),
         voice: !!(
           process.env.ELEVENLABS_API_KEY && process.env.ELEVENLABS_VOICE_ID
@@ -262,7 +264,11 @@ async function handler(
         const input = await body(req);
         if (input.revision !== p.revision)
           return json({ error: "Project changed. Reload before saving." }, 409);
-        p.storyboard = storyboardSchema.parse(input.storyboard);
+        p.storyboard = (
+          p.input.style === "documentary"
+            ? documentaryBoardSchema
+            : storyboardSchema
+        ).parse(input.storyboard);
         for (const scene of p.storyboard.scenes)
           if (
             scene.imageIndex !== null &&
