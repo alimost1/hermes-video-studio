@@ -8,6 +8,12 @@ test("legacy submissions preserve their stored input shape; documentary jobs hav
   const url = "https://example.com/story",
     legacy = createSchema.parse({ url });
   assert.equal("style" in legacy, false);
+  assert.equal(
+    JSON.stringify(
+      createSchema.parse({ url, style: "explainer", useSourceImages: false }),
+    ),
+    JSON.stringify(legacy),
+  );
   assert.equal("useSourceImages" in legacy, false);
   assert.notDeepEqual(
     createSchema.parse({ url, style: "documentary" }),

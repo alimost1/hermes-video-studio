@@ -62,8 +62,14 @@ export const createSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .default("#e6533c"),
-  style: z.literal("documentary").optional(),
-  useSourceImages: z.literal(true).optional(),
+  style: z
+    .enum(["explainer", "documentary"])
+    .transform((v) => (v === "documentary" ? v : undefined))
+    .optional(),
+  useSourceImages: z
+    .boolean()
+    .transform((v) => v || undefined)
+    .optional(),
   autoRender: z.boolean().default(true),
   demo: z.boolean().default(false),
 });
