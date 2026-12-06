@@ -71,6 +71,17 @@ For a host-installed gateway, inspect the Docker bridge address with `ip -4 addr
 
 The director prompt is in `src/server/hermes.ts`. It passes extracted facts as data and requests JSON only. **Disable unnecessary tools and secrets in this Hermes profile.** Prompt instructions alone do not isolate a fully privileged agent; this task needs only text generation, not shell/file/browser tools. Do not connect a public-facing workflow to your unrestricted personal agent.
 
+### Use your existing Hermes + NVIDIA setup
+
+If your gateway profile already runs `nvidia/nemotron-3.5-super-vl-120b-a12b`, Studio can use that profile with its default settings. To explicitly select the model on a gateway that supports per-request routing, set these two values in Studio's `.env` and recreate the worker:
+
+```dotenv
+HERMES_PROVIDER=nvidia
+HERMES_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+```
+
+Use the provider name configured in Hermes if you access the same model through another provider. Keep `HERMES_BASE_URL` pointed at your Hermes gateway and its existing NVIDIA credentials in the Hermes profile. The worker asks Nemotron for the script and scene plan. React components draw the frames, Remotion exports the MP4, and ElevenLabs voices the narration. [Hermes request routing](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server#per-request-model-selection) · [NVIDIA in Hermes](https://hermes-agent.nousresearch.com/docs/integrations/providers#nvidia-nim)
+
 ## Connect ElevenLabs
 
 Set a valid API key and a voice ID available to that account. The default model is `eleven_multilingual_v2`; change `ELEVENLABS_MODEL_ID` if needed. The worker uses the [speech with timing API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).

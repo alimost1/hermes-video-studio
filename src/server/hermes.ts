@@ -19,6 +19,12 @@ export async function writeStoryboard(
   jobId: string,
 ) {
   const base = required("HERMES_BASE_URL").replace(/\/$/, "");
+  const provider = process.env.HERMES_PROVIDER?.trim();
+  const model = process.env.HERMES_MODEL?.trim();
+  if (provider && !model)
+    throw new Error(
+      "Set HERMES_MODEL to the provider's model ID when using HERMES_PROVIDER.",
+    );
   const response = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal: AbortSignal.timeout(240000),
@@ -28,7 +34,8 @@ export async function writeStoryboard(
       "Idempotency-Key": `storyboard-${jobId}`,
     },
     body: JSON.stringify({
-      model: process.env.HERMES_MODEL || "hermes-agent",
+      model: model || "hermes-agent",
+      ...(provider && { provider }),
       stream: false,
       messages: [
         {

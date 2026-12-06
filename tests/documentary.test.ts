@@ -104,3 +104,70 @@ test("documentary director respects photo permission and requires documentary vi
     globalThis.fetch = original;
   }
 });
+
+test("documentary requests inherit the gateway profile or explicitly select Nemotron via Hermes", async (t) => {
+  const modelId = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+  const keys = [
+    "HERMES_BASE_URL",
+    "HERMES_API_KEY",
+    "HERMES_MODEL",
+    "HERMES_PROVIDER",
+  ];
+  const previous = keys.map((key) => process.env[key]);
+  t.after(() =>
+    keys.forEach((key, index) => {
+      if (previous[index] === undefined) delete process.env[key];
+      else process.env[key] = previous[index];
+    }),
+  );
+  process.env.HERMES_BASE_URL = "http://hermes.test/v1";
+  process.env.HERMES_API_KEY = "test-gateway-key";
+  delete process.env.HERMES_PROVIDER;
+  delete process.env.HERMES_MODEL;
+  const bodies: Array<{ model: string; provider?: string }> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "http://hermes.test/v1/chat/completions");
+    assert.equal(
+      new Headers(init.headers).get("Authorization"),
+      "Bearer test-gateway-key",
+    );
+    bodies.push(JSON.parse(init.body as string));
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify(sampleBoard),
+            reasoning_content: "ignored",
+          },
+        },
+      ],
+    });
+  });
+  const source = {
+    url: "https://example.com/story",
+    title: "History",
+    description: "",
+    text: "History",
+    images: [],
+  };
+  const input = createSchema.parse({
+    url: source.url,
+    language: "ar",
+    style: "documentary",
+  });
+  await writeStoryboard(source, input, "profile-default");
+  assert.equal(bodies[0].model, "hermes-agent");
+  assert.equal("provider" in bodies[0], false);
+
+  process.env.HERMES_PROVIDER = "nvidia";
+  await assert.rejects(
+    writeStoryboard(source, input, "missing-model"),
+    /HERMES_MODEL/,
+  );
+  process.env.HERMES_MODEL = modelId;
+  const board = await writeStoryboard(source, input, "explicit-model");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[1].model, modelId);
+  assert.equal(bodies[1].provider, "nvidia");
+  assert.equal(board.title, sampleBoard.title);
+});
