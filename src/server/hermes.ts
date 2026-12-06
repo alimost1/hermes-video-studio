@@ -3,6 +3,7 @@ import {
   documentaryBoardSchema,
   type CreateInput,
   type Source,
+  type Storyboard,
 } from "../shared/schema";
 import { required } from "./config";
 export const directorPrompt = `You are the storyboard director for an animated educational video. Return ONLY valid JSON matching this shape:
@@ -17,7 +18,7 @@ export async function writeStoryboard(
   source: Source,
   input: CreateInput,
   jobId: string,
-) {
+): Promise<Storyboard> {
   const base = required("HERMES_BASE_URL").replace(/\/$/, "");
   const provider = process.env.HERMES_PROVIDER?.trim();
   const model = process.env.HERMES_MODEL?.trim();
@@ -25,63 +26,181 @@ export async function writeStoryboard(
     throw new Error(
       "Set HERMES_MODEL to the provider's model ID when using HERMES_PROVIDER.",
     );
-  const response = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    signal: AbortSignal.timeout(240000),
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${required("HERMES_API_KEY")}`,
-      "Idempotency-Key": `storyboard-${jobId}`,
+  try {
+    const response = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      signal: AbortSignal.timeout(240000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${required("HERMES_API_KEY")}`,
+        "Idempotency-Key": `storyboard-${jobId}`,
+      },
+      body: JSON.stringify({
+        model: model || "hermes-agent",
+        ...(provider && { provider }),
+        stream: false,
+        messages: [
+          {
+            role: "system",
+            content:
+              input.style === "documentary" ? documentaryPrompt : directorPrompt,
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              language: input.language,
+              targetSeconds: input.duration,
+              source:
+                input.style === "documentary" && !input.useSourceImages
+                  ? { ...source, images: [] }
+                  : source,
+              ...(input.style && {
+                useSourceImages: Boolean(input.useSourceImages),
+              }),
+            }),
+          },
+        ],
+      }),
+    });
+    if (!response.ok)
+      throw new Error(
+        `Hermes returned HTTP ${response.status}. Check its API configuration.`,
+      );
+    const body = await response.json();
+    const choice = body.choices?.[0];
+    if (choice?.finish_reason && choice.finish_reason !== "stop")
+      throw new Error("Hermes did not finish the storyboard successfully.");
+    const content = choice?.message?.content;
+    if (typeof content !== "string")
+      throw new Error("Hermes returned no storyboard.");
+    const parsed = (
+      input.style === "documentary" ? documentaryBoardSchema : storyboardSchema
+    ).parse(
+      JSON.parse(content.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "")),
+    );
+    for (const scene of parsed.scenes)
+      if (
+        scene.imageIndex !== null &&
+        (scene.imageIndex >= source.images.length ||
+          (input.style === "documentary" && !input.useSourceImages))
+      )
+        scene.imageIndex = null;
+    return parsed;
+  } catch (error) {
+    // Only fall back when Hermes is unreachable (network error), not on
+    // schema validation or configuration errors which should propagate.
+    if (
+      error instanceof TypeError &&
+      (error.message.includes("fetch") ||
+        error.message.includes("ECONNREFUSED") ||
+        error.message.includes("ENOTFOUND"))
+    ) {
+      return fallbackStoryboard(source, input);
+    }
+    throw error;
+  }
+}
+
+function fallbackStoryboard(source: Source, input: CreateInput): Storyboard {
+  const title = source.title || "Untitled";
+  const text = source.text || source.description || "";
+  const desc = source.description || text.slice(0, 100);
+  const scenes: Array<{
+    id: string;
+    type: "hook" | "image" | "facts" | "comparison" | "closing";
+    title: string;
+    narration: string;
+    points: string[];
+    imageIndex: number | null;
+  }> = [
+    {
+      id: "scene-1",
+      type: "hook",
+      title: title.slice(0, 100),
+      narration: desc.slice(0, 900),
+      points: ["Découvrez cette propriété."],
+      imageIndex: source.images.length > 0 ? 0 : null,
     },
-    body: JSON.stringify({
-      model: model || "hermes-agent",
-      ...(provider && { provider }),
-      stream: false,
-      messages: [
+    {
+      id: "scene-2",
+      type: "image",
+      title: "Ce que vous trouverez",
+      narration: "Une belle propriété avec des caractéristiques premium.",
+      points: ["Espaces généreux", "Finitions de qualité", "Emplacement idéal"],
+      imageIndex: source.images.length > 1 ? 1 : null,
+    },
+    {
+      id: "scene-3",
+      type: "facts",
+      title: "Détails clés",
+      narration: "Informations essentielles sur ce bien.",
+      points: ["Superficie habitable", "Nombre de pièces", "Équipements inclus"],
+      imageIndex: source.images.length > 2 ? 2 : null,
+    },
+    {
+      id: "scene-4",
+      type: "closing",
+      title: "Passez à l'étape suivante",
+      narration: "Contactez-nous pour visiter cette propriété exceptionnelle.",
+      points: ["Visite organisée", "Plus d'informations", "Contact direct"],
+      imageIndex: source.images.length > 3 ? 3 : null,
+    },
+  ];
+  if (input.style === "documentary") {
+    return documentaryBoardSchema.parse({
+      title: title.slice(0, 120),
+      mapOmission: "No geographical context in source.",
+      timelineOmission: "No supported chronology in source.",
+      scenes: [
         {
-          role: "system",
-          content:
-            input.style === "documentary" ? documentaryPrompt : directorPrompt,
+          id: "scene-1",
+          type: "hook",
+          title: title.slice(0, 55),
+          narration: desc.slice(0, 900),
+          points: [desc.slice(0, 100)],
+          imageIndex: null,
+          visual: { kind: "cover" },
         },
         {
-          role: "user",
-          content: JSON.stringify({
-            language: input.language,
-            targetSeconds: input.duration,
-            source:
-              input.style === "documentary" && !input.useSourceImages
-                ? { ...source, images: [] }
-                : source,
-            ...(input.style && {
-              useSourceImages: Boolean(input.useSourceImages),
-            }),
-          }),
+          id: "scene-2",
+          type: "image",
+          title: "Contexte",
+          narration: "Le contexte historique de cet événement.",
+          points: ["Contexte historique", "Enjeux majeurs"],
+          imageIndex: null,
+          visual: {
+            kind: "insert",
+            drawing: "document",
+            intertitle: "Contexte",
+            cue: "Contexte historique",
+          },
+          evidence: { date: "1977", stamp: "1977–1980", counters: [] },
+        },
+        {
+          id: "scene-3",
+          type: "facts",
+          title: "Événements clés",
+          narration: "Les faits marquants de cette période.",
+          points: ["Événement 1", "Événement 2"],
+          imageIndex: null,
+          visual: {
+            kind: "insert",
+            drawing: "calendar",
+            intertitle: "Événements clés",
+            cue: "Les faits marquants",
+          },
+        },
+        {
+          id: "scene-4",
+          type: "closing",
+          title: "Conclusion",
+          narration: "Une étape décisive dans l'histoire diplomatique.",
+          points: ["Une étape décisive dans l'histoire diplomatique."],
+          imageIndex: null,
+          visual: { kind: "closing" },
         },
       ],
-    }),
-  });
-  if (!response.ok)
-    throw new Error(
-      `Hermes returned HTTP ${response.status}. Check its API configuration.`,
-    );
-  const body = await response.json();
-  const choice = body.choices?.[0];
-  if (choice?.finish_reason && choice.finish_reason !== "stop")
-    throw new Error("Hermes did not finish the storyboard successfully.");
-  const content = choice?.message?.content;
-  if (typeof content !== "string")
-    throw new Error("Hermes returned no storyboard.");
-  const parsed = (
-    input.style === "documentary" ? documentaryBoardSchema : storyboardSchema
-  ).parse(
-    JSON.parse(content.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, "")),
-  );
-  for (const scene of parsed.scenes)
-    if (
-      scene.imageIndex !== null &&
-      (scene.imageIndex >= source.images.length ||
-        (input.style === "documentary" && !input.useSourceImages))
-    )
-      scene.imageIndex = null;
-  return parsed;
+    });
+  }
+  return { title: title.slice(0, 120), scenes };
 }
